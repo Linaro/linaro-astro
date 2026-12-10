@@ -1,0 +1,175 @@
+---
+title: "Linaro Automation and Validation Architecture (LAVA) meets MCP: Agentic
+  workflows for Hardware-in-the-Loop CI"
+description: Connect your AI agent to your hardware-in-the-loop CI lab with the new LAVA MCP
+date: 2026-12-10T16:14:00.000Z
+author: remi-duraffort
+tags:
+  - ci
+  - compliance
+  - iot-embedded
+  - test-automation
+image: https://res.cloudinary.com/dl7c2wmhi/image/upload/v1787301492/linaro-website/IMG_3758_sdrves.png
+related: []
+---
+## TL;DR
+
+* Thanks to MCP, an AI agent can interact with your software services
+* Use [Linaro Automation and Validation Architecture (LAVA)](https://lava.readthedocs.io/en/latest/), to test your software on your hardware as part of your CI
+* Starting with [lavacli](https://gitlab.com/lava/lavacli) version 3.0.0, \`lavacli mcp\`exposes [LAVA](https://lava.readthedocs.io/en/latest/) as an MCP server.
+* Analyze test jobs for issues or improvements, with your AI agent automatically
+
+# LAVA in thirty seconds
+
+[Linaro Automation and Validation Architecture (LAVA)](https://lava.readthedocs.io/en/latest/), is an open source test automation system for testing software on real hardware. LAVA is able to test any part of your software stack from bootloader, to kernel, full OS or userspace applications.
+
+You describe a job (what to deploy, how to boot it, which tests to run), and LAVA schedules it on a matching device-under-test in the lab. It powers the device, flashes the images, captures the serial console and collects the results.
+
+LAVA powers many large-scale kernel testing such as LKFT or [KernelCI](https://hub.linaro.com/pull-labs) and can test your software on any kind of devices, from IOT devices, to embedded devices or even servers.
+
+[LAVA](https://lava.readthedocs.io/en/latest/) has been created and is developed by [Linaro](https://www.linaro.org/).
+
+# MCP in thirty seconds
+
+The [**M**odel **C**ontext **P**rotocol](https://modelcontextprotocol.io/) is an open standard that lets AI agents call external services through a common interface. Instead of having to find the right API or command line interface to call with the right parameters, the AI agent gets a list of tools to call via the MCP server.
+
+Each tool and its parameters are well described and typed by the MCP server, allowing the AI agent to easily decide when and how to use them.
+
+Creating an MCP server for your service lets you guide the AI agent when using it. The AI agent is then more efficient and will not consume tokens trying to use your API or command line interface.
+
+# MCP usages in LAVA
+
+With the help of the MCP for [LAVA](https://lava.readthedocs.io/en/latest/), you can now ask questions to your AI agent like
+
+* Why is job 12345 incomplete?
+* Why is board “rpi-01” failing its health check?
+* Extend job 4212 to also run kunit test suite.
+* Why is the latest Linux kernel failing to boot on Raspberry Pi 5?
+* …
+
+Thanks to the tools provided by the LAVA MCP server, your AI agent will be able to (for instance, for the first job):
+
+* Fetch the job status using \`job_show(12345)\`
+* Get the job definition with \`job_definition(12345)\`
+* Download the last log lines with \`job_logs(12345, -100, 100)\`
+* Read the LAVA documentation
+* Modify and resubmit the job to debug it
+* …
+
+Based on these data, the AI agent can think about why this specific job is failing.
+
+The AI agent can also use the LAVA MCP tools to fetch the relevant part of the LAVA documentation.
+
+With all this data, the AI agent could tweak the job definition, resubmit it, analyse the logs and loop while you work on something else.
+
+![](https://res.cloudinary.com/dl7c2wmhi/image/upload/v1796920093/linaro-website/IMG_5920_hsqthq.png)
+
+# AI workflow
+
+To best utilize the power of an AI agent, you should build a workflow that makes use of one or multiple MCP servers.
+
+## KernelCI and LAVA
+
+In a [recent blog post,](https://kernelci.org/blog/2026/09/12/talk-to-kernelci-kci-dev-now-speaks-mcp/) Ben Copeland explained how to use the [KernelCI MCP server](https://kernelci.org/blog/2026/09/12/talk-to-kernelci-kci-dev-now-speaks-mcp/) to connect your LLM to the KernelCI database and find regressions in the Linux kernel.
+
+You can now use the KernelCI MCP along with the LAVA MCP to build a workflow:
+
+* Connect your AI agent to both KernelCI and the underlying LAVA instance
+* Every morning, ask the AI agent to find the regression for your boards
+* For each board, debug the regression directly in LAVA to find the faulty change
+
+You can extend this workflow by adding the [Tuxsuite](https://www.linaro.org/blog/scaling-linux-kernel-testing-without-expanding-your-hardware-labs/) MCP to let your AI agent build different revisions or configurations of the Linux kernel that regress on your board.
+
+## TrustedFirmware
+
+The [TrustedFirmware](https://www.trustedfirmware.org/) project provides a reference implementation of secure software for Armv8-A, Armv9-A and Armv8-M. The TrustedFirmware CI uses LAVA as its core.
+
+Linaro recently released the [TrustedFirmware dashboard](https://hub.linaro.com/trusted-firmware) where you can view aggregated data about the CI. Using the LAVA MCP server, we can build the following workflow:
+
+* Ask the AI agent to fetch the TF dashboard every morning and list regressions affecting the board you care about
+* Use the LAVA MCP server to directly debug the regression on the TF LAVA server
+* Provide a reason and a patch fixing the issue
+
+# Getting started
+
+Install any [lavacli](https://gitlab.com/lava/lavacli) version after [v3.0.0](https://gitlab.com/lava/lavacli/-/tags/v3.0.0). Any LAVA version would be supported. lavacli can accommodate different LAVA versions and emulate missing features.
+
+To install lavacli, we recommend using [uv](https://docs.astral.sh/uv/):
+
+```
+$ uv tool install lavacli[mcp]
+$ lavacli --version
+lavacli 3.2.0
+```
+
+lavacli needs to know which LAVA server to use. Create a default identity that points to your LAVA server:
+
+```
+lavacli identities add --uri https://<lava-server>/RPC2 \
+        --username <user> --token <token> default
+```
+
+Now every call to lavacli will use this identity.
+
+Add lavacli MCP server to your AI agent:
+
+```
+$ claude mcp add lava -- lavacli mcp 
+$ codex mcp add lava -- lavacli mcp
+$ pi mcp add lava -- lavacli mcp
+```
+
+Your AI agent can now use the LAVA MCP server, and you can prompt it. The LAVA MCP agent also provides some prompts that you can call directly:
+
+* devices_status: report the status of the devices from the jobs of the last hours
+* device_dictionaries_review: look for mistakes in the device dictionaries of the devices
+
+More will be added later depending on the use cases.
+
+# Demo time
+
+## Inspecting failing jobs
+
+Let’s start by asking the AI agent to look for the jobs in the LAVA instance and to check if (and why) one is failing:
+
+![]()
+
+In this example, the AI agent is:
+
+* Listing the recent jobs and finding the failing ones
+* Downloading the job log to analyze the failure
+* List the latest jobs for this device to confirm that it has been failing for a while
+* Propose a solution
+
+It’s possible to use the LAVA MCP server to go further and update the health check in the LAVA instance, then confirm that this fixes the issue.
+
+## LAVA MCP prompt
+
+The LAVA MCP server currently provides two prompts. Let’s demo the **device_dictionaries_review** against the Linaro staging instance: the AI agent will inspect the configuration of every device and look for mistakes and copy-and-paste errors.
+
+![]()
+
+With this prompt, the AI agent is:
+
+* Listing the devices
+* Downloading the device dictionaries (configuration)
+* Automatically detecting a potential issue.
+* Proposing a fix for the LAVA device configuration
+
+This prompt can run on every commit to detect potential errors before they reach production.
+
+# Security notes
+
+Keep in mind that the AI agent calls lavacli tools with the identity that you configured. If you grant lavacli default identity administrator access, then the AI agent has administrator access to your LAVA instance through the MCP tools. Start by using an identity with fewer privileges.
+
+The LAVA MCP server annotates the tools that are changing the LAVA server states, so the agent harness should warn you before changing your LAVA instance configuration.
+
+# Closing remarks
+
+Now you know how to connect your AI agent to your hardware lab running LAVA.
+
+If you find some more use cases, reach out to us or open a merge request on [LAVA](https://gitlab.com/lava/lava) and [lavacli](https://gitlab.com/lava/lavacli).
+
+# About the Author
+
+Rémi Duraffort is a computer engineer with 20 years of experience spanning multiple fields, from software and automation for embedded devices to cloud and scalable SaaS. A contributor to multiple Open Source projects, including VLC and v8, Rémi is the maintainer and technical leader of LAVA, the open source testing automation software developed by Linaro. In recent years, Rémi led the development of the Linaro Automation Appliance, a solution for automating embedded device testing, from firmware to user-space, on your own hardware.
