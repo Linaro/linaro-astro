@@ -7,6 +7,7 @@ import pagefind from "./integrations/pagefind";
 import { loadEnv } from "vite";
 import icon from "astro-icon";
 import mdx from "@astrojs/mdx";
+import rehypeVideoImages from "./src/lib/rehype-video-images.mjs";
 
 const { IS_PUBLIC, PRE_BUILD, CUSTOM_DOMAIN } = loadEnv(
   process.env.NODE_ENV,
@@ -35,6 +36,9 @@ export default defineConfig({
     }),
     mdx(),
   ],
+  markdown: {
+    rehypePlugins: [rehypeVideoImages],
+  },
   site: siteUrl,
   cacheDir: "./cache",
   compressHTML: true,
