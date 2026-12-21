@@ -1,0 +1,143 @@
+---
+title: The e850-96 now runs KernelCI jobs from a Linaro Automation Appliance
+description: "Running KernelCI on the e850-96 with no inbound lab access: a
+  Linaro Automation Appliance polls Maestro, runs the jobs and sends results
+  back to KernelCI. Read the full post to see how we connect the board."
+date: 2026-12-21T13:05:00.000Z
+author: anders-roxell
+tags:
+  - arm
+  - ci
+  - test-automation
+  - ai-ml
+image: https://res.cloudinary.com/dl7c2wmhi/image/upload/v1785855655/linaro-website/IMG_3754_emg4zl.png
+related: []
+---
+# Introduction
+
+We wanted to run KernelCI continuously on the e850-96 without opening inbound access to the lab.
+
+The [Linaro Automation Appliance (LAA)](https://hub.linaro.com/laa) solved this by working as a [KernelCI pull-lab](https://hub.linaro.com/pull-labs). It polls Maestro for jobs, runs them on the board and sends the results back.
+
+The board stays on the private network, while the LAA gives us control of power, USB, serial and Ethernet.
+
+We started with a boot test in May 2026 and added LTP and kselftest jobs in June.
+
+The e850-96 is now running KernelCI jobs from a[ Linaro Automation Appliance (LAA)](https://hub.linaro.com/laa).
+
+For me, the interesting part is not only the tests. It is how we connect the board to KernelCI.
+
+# The problem
+
+We wanted the e850-96 running continuously in KernelCI, but the board is inside our lab behind a firewall.
+
+Opening inbound access just for CI was not something we wanted to do.
+
+There is also the hardware side. Development kernels can hang or leave the board in a bad state. If someone needs to go to the lab and reset it every time, it does not scale very well.
+
+So we needed KernelCI to run jobs without connecting into the lab, while still being able to control the board.
+
+# The solution: use a pull-lab
+
+A test lab normally sits somewhere you do not want external systems connecting into.
+
+The[ LAA](https://hub.linaro.com/laa) runs as a[ KernelCI pull-lab](https://hub.linaro.com/pull-labs). It polls Maestro for jobs, runs them locally, and sends the results back.
+
+So the direction is reversed. Instead of KernelCI connecting into the lab and pushing jobs to the board, the LAA connects out and pulls the jobs from Maestro.
+
+The board can stay on a private network with no public IP and no inbound access from KernelCI.
+
+The LAA also handles power, USB and the serial console. If a test leaves the board in a bad state, the appliance can recover it without someone having to walk to the lab and reset the board manually.
+
+![](https://res.cloudinary.com/dl7c2wmhi/image/upload/v1797859657/linaro-website/IMG_5990_ryowhm.jpg)
+
+*Figure 1. KernelCI Maestro and the LAA pull-lab setup. Jobs are pulled into the lab and results are sent back out.*
+
+# The e850-96 setup
+
+The [e850-96](https://www.96boards.org/product/e850-96b/) is a 96Boards Consumer Edition board based on the [Samsung Exynos 850](https://semiconductor.samsung.com/processor/mobile-processor/exynos-850/).
+
+It boots Samsung's Little Kernel (LK) from eMMC. LK gives us a fastboot interface, which is used to load the kernel for each job.
+
+On the LAA, the board is connected through the [Raspberry Pi and 96Boards MIB](https://hub.linaro.com/library/laa/hardware/mibs/rpi-96b).
+
+There are two small hardware details that matter:
+
+* The VIO switch on top of the MIB must be set to 1.8V.
+* All boot-mode DIP switches on the baseboard must be OFF.
+
+These are small things, but they matter when bringing the board into an automated lab. The full e850-96 setup, including the MIB, USB, boot switches and Ethernet connection, is documented in the [LAA device guide](https://hub.linaro.com/library/laa/devices/e850-96).
+
+# What runs today
+
+The platform name in Maestro is:
+
+**exynos850-e850-96**
+
+We started with a boot test. Today the board runs four job types:
+
+![](https://res.cloudinary.com/dl7c2wmhi/image/upload/v1797859656/linaro-website/IMG_5991_bb0lsf.jpg)
+
+The board currently runs against the mainline and next trees and boots over fastboot. These settings come from the KernelCI platforms.yaml configuration.
+
+The results use the origin linaro_pull_labs. This makes it possible to see which lab produced the result when looking at the KernelCI dashboard.
+
+# Doing the same with another board
+
+If you already have an LAA and want to add another board to KernelCI, I would do it in this order.
+
+## **1. First make sure the board itself works**
+
+I learned this the hard way. The first e850-96 I used had a faulty eMMC.
+
+At first it looked like the automation was unstable, but the problem was actually the board.
+
+So before adding KernelCI, make sure the hardware itself is working properly.
+
+## **2. Configure the LAA as a KernelCI runner**
+
+Once the board is working reliably, switch the appliance to the KernelCI runner kind in LMS and select the device.
+
+At this point, the basic hardware flow should already work without manual intervention.
+
+## **3. Add the board to the KernelCI pull-lab configuration**
+
+The last step is on the KernelCI side.
+
+KernelCI has a generic pull-lab setup with a runtime, scheduler configuration and job definitions.
+
+For the e850-96, we also had to add the platform itself and enable the jobs we wanted to run on it.
+
+We added `exynos850-e850-96 `with `fastboot` as the boot method, limited it to the `mainline` and `next` trees, and added it to the pull-lab scheduler.
+
+Then we enabled the jobs for the board, including the baseline test, LTP smoke and kselftest jobs.
+
+##### Once that was in place, the LAA could poll Maestro for matching jobs, run them on the board and send the results back.
+
+The generic KernelCI pull-lab setup is here:
+
+[Connecting and Running Pull Labs runtime](https://docs.kernelci.org/components/maestro/pipeline/connecting-pull-lab/)
+
+And these are the changes we used for the e850-96:
+
+[e850-96 platform and scheduler enablement](https://gist.github.com/roxell/52e4ad6265ed630695177d0e7619e0d4)
+
+[e850-96 job enablement](https://gist.github.com/roxell/65dd38230890308424d837ddc095eef8)
+
+## Why this is useful
+
+For me, this is the main value of the setup.
+
+We can have physical hardware continuously tested by KernelCI without making the lab publicly reachable.
+
+The board stays behind the firewall. The appliance takes care of the hardware. Maestro provides the jobs. And the results go back into the normal KernelCI flow.
+
+It is not a very complicated architecture.
+
+And that is probably why it works well.
+
+Ready to set up your own pull-lab? Check out the [Connecting and Running Pull Labs runtime guide](https://docs.kernelci.org/components/maestro/pipeline/connecting-pull-lab/) or explore the [LAA device guide](https://hub.linaro.com/library/laa/devices/e850-96).
+
+## About the Author
+
+Anders Roxell is a Linux kernel engineer at Linaro. He works on upstream Linux and U-Boot development, KernelCI, TuxSuite and test automation, with a focus on making testing easier and more reliable. He is also exploring edge AI, working with Mesa and running inference workloads across CPUS, GPUs and NPUs on Arm platforms.
